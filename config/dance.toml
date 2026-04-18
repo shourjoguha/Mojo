@@ -1,0 +1,62 @@
+# dance.toml — dance engine collections, character settings, and scheduler parameters
+# Readers: frontend only (backend never loads this file)
+# Loaded once at boot; restart required for changes to take effect.
+
+[dance]
+# Active character skeleton + mesh on startup.
+# Valid values (v1): "stick"
+# Future: "mixamo_y-bot" (v2), "rpm_<avatar-id>" (v3)
+default_character = "stick"
+
+# Active animation collection on startup.
+# Valid values (v1): "procedural_v1" (no external assets required)
+# Future: "mixamo_hiphop_pack", "mixamo_house_pack" (v2)
+default_animation_set = "procedural_v1"
+
+# Collections shown in the CollectionToggle UI.
+# Collections listed here but missing assets are shown as disabled with a tooltip.
+# Uncomment "mixamo" in v2, "rpm" in v3.
+enabled_collections = ["stick"]
+# enabled_collections = ["stick", "mixamo"]   # v2
+# enabled_collections = ["stick", "mixamo", "rpm"]  # v3
+
+# ---------------------------------------------------------------------------
+# Per-collection tuning
+# ---------------------------------------------------------------------------
+
+[dance.stick]
+# Amplitude of the hip vertical bounce oscillator (normalised 0..1).
+# 0.15 = subtle spring; increase for a more exaggerated bounce.
+hip_bounce_amp  = 0.15
+# Amplitude of arm swing counter-oscillator.
+# 0.9 = wide swing matching a natural walking/dancing gait.
+arm_swing_amp   = 0.9
+# When true, onset detection triggers an immediate accent keyframe
+# (brief amplitude spike + limb snap) on the stick figure.
+accent_on_onset = true
+# Multiplier applied to all oscillator amplitudes when isSpeech = true.
+# 0.2 = near-idle micro-sway; enough to show the character is alive.
+idle_damp       = 0.2
+
+# ---------------------------------------------------------------------------
+# [dance.mixamo] — v2 placeholder
+# Uncomment and populate when Mixamo clip support lands.
+# ---------------------------------------------------------------------------
+# [dance.mixamo]
+# # Directory scanned for FBX clips + sidecar JSON on startup.
+# clip_dir = "assets/animations/mixamo/"
+# # BPM timeScale clamp — clips stretched beyond this range are swapped instead.
+# timescale_min = 0.75
+# timescale_max = 1.35
+# # Crossfade duration on clip swap (seconds).
+# crossfade_s   = 0.5
+
+# ---------------------------------------------------------------------------
+# [dance.rpm] — v3 placeholder
+# Uncomment when Ready Player Me integration lands.
+# ---------------------------------------------------------------------------
+# [dance.rpm]
+# # Local cache directory for downloaded RPM GLB avatars.
+# avatar_cache_dir = "~/.mojo/characters/rpm/"
+# # Bone name mapping file for retargeting RPM → Mixamo skeleton.
+# retarget_map = "assets/characters/rpm/rpm_to_mixamo.json"

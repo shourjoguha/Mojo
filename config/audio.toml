@@ -1,0 +1,49 @@
+# audio.toml — audio capture, VAD, feature extraction, and transport settings
+# Readers: frontend (all keys) + backend (vad, features, transport, behavior)
+# Loaded once at boot; restart required for changes to take effect.
+
+[capture]
+sample_rate       = 48000  # Hz; pinned to avoid browser resampling artifacts
+# Echo/NS/AGC all disabled — we want raw room audio, not call-optimized processing.
+# Browser defaults mangle music; turning them off is intentional.
+echo_cancellation = false
+noise_suppression = false
+auto_gain_control = false
+
+[vad]
+# Silero VAD v4 runs as ONNX in the AudioWorklet (WASM, no main-thread involvement).
+model       = "silero_v4"
+# Probability threshold for speech detection (0..1). 0.5 is Silero's recommended default.
+threshold   = 0.5
+# Hangover: stay in "speech" state for this many ms after the last speech frame.
+# Prevents flicker on consonants and brief pauses mid-sentence.
+hangover_ms = 200
+
+[features]
+# FFT computed over the latest 1024 samples (≈21ms at 48kHz).
+fft_size   = 1024
+# Number of Mel frequency bands pooled from the FFT output.
+mel_bands  = 32
+# Windowing function applied before FFT. "hann" reduces spectral leakage.
+window     = "hann"
+
+[features.onset]
+enabled   = true
+# Spectral flux: measures frame-to-frame magnitude difference across bands.
+# Simple, low-latency, well-suited for percussion onset detection.
+method    = "spectral_flux"
+# Normalised threshold above rolling mean to trigger an onset flag.
+threshold = 1.5
+
+[transport]
+# Opus bitrate for audio frames sent to the backend over WebSocket.
+# 48 kbps is sufficient for beat tracking; lower reduces bandwidth, higher adds no benefit.
+opus_bitrate_kbps = 48
+# Duration of each Opus packet (aligned to AudioWorklet 4800-sample boundary at 48kHz).
+chunk_ms          = 100
+
+[behavior]
+# When true, visual preset continues reacting to FFT/RMS during detected speech.
+# When false (default), visuals freeze and dancer idles during speech frames.
+# Speech ≠ music; keeping visuals silent during voice feels more intentional.
+visuals_react_during_speech = false

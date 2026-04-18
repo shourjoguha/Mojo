@@ -1,0 +1,76 @@
+# models.toml — ML model registry, weight paths, and runtime backends
+# Readers: backend only (frontend never loads this file)
+# Loaded once at boot; scripts/fetch_models.py reads it on first run to download weights.
+
+# Backend device preference order. First available device wins per-model.
+# MPS = Apple Silicon GPU. Fall back to CPU on Intel / non-Apple hardware.
+backend_preference = ["mps", "cpu"]
+
+# All model weights are downloaded to this directory on first run.
+# Resolved to an absolute path at runtime (~/ expansion handled by config.py).
+weights_cache_dir = "~/.mojo/models/"
+
+# ---------------------------------------------------------------------------
+# [[models.registry]] entries
+# Each entry describes one model. Fields:
+#   name     — stable identifier used in logs and ModelRegistry lookups
+#   version  — version string; bump when weights change to invalidate cache
+#   hf_repo  — HuggingFace repo id (preferred source), OR
+#   url      — direct download URL if not on HF
+#   enabled  — whether ModelRegistry loads this model on startup
+#              (also gated by the matching config.features.* flag in app.toml)
+#   backend  — preferred compute backend: "wasm" | "cpu" | "mps"
+#              overridden at runtime by backend_preference if device unavailable
+# ---------------------------------------------------------------------------
+
+[[models.registry]]
+name    = "silero_vad"
+version = "v4"
+# Silero VAD ONNX weights — served to the browser, not loaded by Python backend.
+# fetch_models.py downloads this to weights_cache_dir; frontend serves from public/models/.
+url     = "https://github.com/snakers4/silero-vad/raw/master/src/silero_vad/data/silero_vad.onnx"
+enabled = true
+backend = "wasm"  # runs in browser AudioWorklet via onnxruntime-web WASM
+
+[[models.registry]]
+name    = "beatnet"
+version = "1.0"
+hf_repo = "mtg-upf/beatnet"
+enabled = true
+backend = "cpu"  # 20 MB; fast enough on CPU. MPS yields no meaningful gain at this size.
+
+[[models.registry]]
+# Demucs htdemucs — 4-stem source separation. v2 only.
+# 300 MB; benefits from MPS on Apple Silicon.
+name    = "demucs_htdemucs"
+version = "4.0"
+hf_repo = "facebook/demucs"
+enabled = false  # v2
+backend = "mps"
+
+[[models.registry]]
+# MusiCNN — genre + mood classification. v2 only.
+# Per 3-second audio window; 15 MB.
+name    = "musicnn"
+version = "1.0"
+hf_repo = "mtg-upf/musicnn"
+enabled = false  # v2
+backend = "cpu"
+
+[[models.registry]]
+# Whisper tiny.en — lyric-aware ASR. v3 only.
+# Gated by VAD inverse (runs only on non-speech / music frames).
+name    = "whisper_tiny_en"
+version = "1.0"
+hf_repo = "openai/whisper-tiny.en"
+enabled = false  # v3
+backend = "cpu"  # ggml CPU via whisper.cpp
+
+[[models.registry]]
+# CLAP-small — audio embedding for preset similarity search. v3 only.
+# 150 MB; benefits from MPS.
+name    = "clap_small"
+version = "1.0"
+hf_repo = "laion/clap-htsat-unfused"
+enabled = false  # v3
+backend = "mps"

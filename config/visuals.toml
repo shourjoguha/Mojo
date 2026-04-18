@@ -1,0 +1,71 @@
+# visuals.toml — visual preset registry, palette, camera, and fullscreen settings
+# Readers: frontend only (backend never loads this file)
+# Loaded once at boot; restart required for changes to take effect.
+
+[visuals]
+# Preset shown on startup. Must match a key under [visuals.presets].
+active_preset = "particles"
+
+# ---------------------------------------------------------------------------
+# Camera
+# ---------------------------------------------------------------------------
+[visuals.camera]
+# "orthographic" avoids perspective distortion in fullscreen — looks cleaner
+# for 2D-ish particle fields and stick figures at screen centre.
+# Use "perspective" for presets that need depth (v2 tunnel, geometry presets).
+default = "orthographic"
+
+# ---------------------------------------------------------------------------
+# Fullscreen
+# ---------------------------------------------------------------------------
+[visuals.fullscreen]
+# Milliseconds of pointer inactivity before the cursor is hidden (CSS opacity).
+# Resets immediately on any mouse move.
+cursor_idle_hide_ms = 2000
+
+# ---------------------------------------------------------------------------
+# Preset configs
+# ---------------------------------------------------------------------------
+
+[visuals.presets.particles]
+# Number of instanced mesh particles rendered per frame.
+# 2000 comfortably runs at 60 FPS on M1 integrated GPU without post-processing.
+instance_count = 2000
+
+# Color palette — 5 hex values cycled across the 32 Mel frequency arcs.
+# Chosen for visual coherence: cool blue-to-violet base with a warm amber accent.
+palette = [
+  "#3B82F6",  # electric blue   — low-mid frequencies
+  "#8B5CF6",  # violet          — mid frequencies
+  "#EC4899",  # rose-pink       — upper-mid frequencies
+  "#F59E0B",  # amber           — high-energy onset flash accent
+  "#06B6D4",  # cyan            — high frequencies
+]
+
+# Decay time (ms) for the emissive onset-triggered flash across all instances.
+# 150ms feels snappy without strobing on fast percussion.
+onset_flash_decay_ms = 150
+
+# Opacity multiplier applied to all particles when VAD isSpeech = true.
+# 0.3 = visible but clearly dimmed, signalling "not reacting to this".
+speech_opacity_multiplier = 0.3
+
+[visuals.presets.particles.perf]
+# Minimum acceptable frame rate. PresetHost triggers degraded mode below this.
+fps_min = 30
+# Reduced instance count used in degraded mode (automatically engaged by PresetHost).
+# Logged as debug.warn("visuals.perf", "degraded", {fps}).
+degraded_instance_count = 500
+
+# ---------------------------------------------------------------------------
+# v2 preset stubs — uncomment and fill when presets land
+# ---------------------------------------------------------------------------
+# [visuals.presets.plasma]
+# shader = "plasma_v1"
+# speed  = 1.0
+# distortion_amp = 0.5
+#
+# [visuals.presets.tunnel]
+# shader = "tunnel_v1"
+# rings  = 32
+# speed  = 0.8

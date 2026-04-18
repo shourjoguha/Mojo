@@ -1,0 +1,16 @@
+# requirements.txt — pip-compatible mirror of runtime dependencies only.
+# Source of truth for portability outside uv. Keep in sync with pyproject.toml [project.dependencies].
+# Do NOT include dev deps here.
+# Pinning strategy: compatible release (~=) where semver is trusted; >= + < otherwise.
+
+fastapi>=0.111,<0.113
+uvicorn[standard]>=0.29,<0.31
+websockets>=12.0,<14.0
+pydantic>=2.7,<3.0
+pydantic-settings>=2.3,<3.0
+numpy>=1.26,<2.1
+torch>=2.3,<3.0
+msgpack>=1.0,<2.0
+pyogg>=0.6.14a1
+BeatNet>=1.0.9,<2.0
+madmom>=0.16.1

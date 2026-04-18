@@ -1,0 +1,49 @@
+# app.toml — global application settings
+# Readers: frontend (all keys) + backend (server, features, logging)
+# Loaded once at boot; restart required for changes to take effect.
+
+[server]
+frontend_port = 5173
+backend_port  = 8787
+
+[features]
+# v1 — enabled
+vad_enabled    = true   # Silero VAD in browser AudioWorklet
+beat_tracking  = true   # BeatNet downbeat tracker on backend
+
+# v2 — disabled until model support lands
+separation     = false  # Demucs htdemucs source separation
+genre_mood     = false  # MusiCNN genre/mood classifier
+
+# v3 — disabled
+asr            = false  # Whisper tiny.en lyric-aware text FX
+rpm_avatars    = false  # Ready Player Me OAuth + GLB import
+spotify_overlay = false # Spotify track metadata overlay (audio still via mic)
+
+[logging]
+# level applies globally unless overridden per-module below
+# valid values: "debug" | "info" | "warn" | "error"
+level     = "info"
+# sink controls where structured log events are written
+# valid values: "stdout" | "ring" | "stdout+ring"
+sink      = "stdout+ring"
+# ring_size: number of events kept in the in-memory ring buffer
+# exposed at /debug endpoint (backend) and DebugOverlay (frontend)
+ring_size = 2000
+
+[logging.modules]
+# Per-module level overrides. Only set what you want louder than global level.
+# Keys are stable snake_case module names used in log.debug(module, ...) calls.
+# Examples (uncomment to activate):
+# audio_capture   = "debug"
+# dance_scheduler = "debug"
+# ws_client       = "debug"
+# beatnet         = "debug"
+# visuals_perf    = "warn"
+
+[debug]
+# Controls <DebugOverlay> visibility (frontend, Cmd+D) and /debug endpoint availability.
+# "off"       — overlay hidden; /debug returns 404
+# "available" — overlay accessible via Cmd+D; /debug live (default for dev)
+# "forced"    — overlay always shown; useful for screen recordings
+overlay_mode = "available"

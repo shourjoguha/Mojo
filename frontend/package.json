@@ -1,0 +1,139 @@
+{
+  "name": "@mojo/frontend",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json --noEmit && vite build",
+    "preview": "vite preview",
+    "lint": "eslint src --ext .ts,.tsx --max-warnings 0",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ltd/j-toml": "^1.38.0",
+    "@react-three/drei": "^9.109.2",
+    "@react-three/fiber": "^8.17.7",
+    "meyda": "^5.6.2",
+    "msgpackr": "^1.11.0",
+    "onnxruntime-web": "^1.19.2",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "three": "^0.168.0",
+    "zod": "^3.23.8",
+    "zustand": "^5.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.5",
+    "@types/react-dom": "^18.3.0",
+    "@types/three": "^0.168.0",
+    "@vitejs/plugin-react": "^4.3.1",
+    "@typescript-eslint/parser": "^8.4.0",
+    "eslint": "^8.57.0",
+    "eslint-import-resolver-typescript": "^3.6.3",
+    "eslint-plugin-import": "^2.30.0",
+    "eslint-plugin-react-hooks": "^4.6.2",
+    "typescript": "^5.5.4",
+    "vite": "^5.4.2",
+    "vite-plugin-glsl": "^1.3.1",
+    "vitest": "^2.0.5"
+  },
+  "eslintConfig": {
+    "root": true,
+    "parser": "@typescript-eslint/parser",
+    "parserOptions": {
+      "ecmaVersion": 2022,
+      "sourceType": "module",
+      "ecmaFeatures": { "jsx": true }
+    },
+    "env": { "browser": true, "es2022": true },
+    "plugins": ["react-hooks", "import"],
+    "extends": [
+      "eslint:recommended",
+      "plugin:react-hooks/recommended",
+      "plugin:import/recommended",
+      "plugin:import/typescript"
+    ],
+    "settings": {
+      "import/resolver": {
+        "typescript": { "project": "./tsconfig.json" }
+      }
+    },
+    "rules": {
+      "no-console": "error",
+      "no-restricted-paths": [
+        "error",
+        {
+          "zones": [
+            {
+              "target": "./src/audio",
+              "from": "./src/App.tsx",
+              "message": "Plumbing must not import from shell (App.tsx). See .claude/08_frontend_portability.md."
+            },
+            {
+              "target": "./src/audio",
+              "from": "./src/components",
+              "message": "Plumbing must not import from shell (components/*). See .claude/08_frontend_portability.md."
+            },
+            {
+              "target": "./src/dance",
+              "from": "./src/App.tsx",
+              "message": "Plumbing must not import from shell."
+            },
+            {
+              "target": "./src/dance",
+              "from": "./src/components",
+              "message": "Plumbing must not import from shell."
+            },
+            {
+              "target": "./src/ws",
+              "from": "./src/App.tsx",
+              "message": "Plumbing must not import from shell."
+            },
+            {
+              "target": "./src/ws",
+              "from": "./src/components",
+              "message": "Plumbing must not import from shell."
+            },
+            {
+              "target": "./src/config",
+              "from": "./src/App.tsx",
+              "message": "Plumbing must not import from shell."
+            },
+            {
+              "target": "./src/config",
+              "from": "./src/components",
+              "message": "Plumbing must not import from shell."
+            },
+            {
+              "target": "./src/debug",
+              "from": "./src/App.tsx",
+              "message": "Plumbing must not import from shell."
+            },
+            {
+              "target": "./src/debug",
+              "from": "./src/components",
+              "message": "Plumbing must not import from shell."
+            },
+            {
+              "target": "./src/visuals/presets",
+              "from": "./src/App.tsx",
+              "message": "Plumbing must not import from shell."
+            },
+            {
+              "target": "./src/visuals/presets",
+              "from": "./src/components",
+              "message": "Plumbing must not import from shell."
+            }
+          ]
+        }
+      ]
+    },
+    "overrides": [
+      {
+        "files": ["src/debug/logger.ts"],
+        "rules": { "no-console": "off" }
+      }
+    ]
+  }
+}
