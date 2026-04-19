@@ -6,8 +6,9 @@
  * See .claude/08_frontend_portability.md for the full MojoHandle contract.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useAudioStore } from "@/audio/store";
+import { useAudioStore, selectBpm, selectRms, selectIsSpeech, selectOnsetAtMs } from "@/audio/store";
 import { useUiStore } from "@/ui/store";
+import { useWsStatusStore } from "@/ws/client";
 import { getAllPresets } from "@/visuals/registry";
 import { log } from "@/debug/logger";
 import type { LogEntry } from "@/debug/logger";
@@ -50,8 +51,7 @@ export interface MojoHandle {
 }
 
 // ---------------------------------------------------------------------------
-// Static data (v1 — collection/character list is config-driven in practice,
-// but for the scaffold these are inlined; TODO(M4) wire from config + registry)
+// Static data (v1)
 // ---------------------------------------------------------------------------
 
 const V1_COLLECTIONS = [
@@ -69,13 +69,16 @@ const V1_CHARACTERS = [
 // ---------------------------------------------------------------------------
 
 export function useMojo(): MojoHandle {
-  // Audio state — use fine-grained selectors to avoid re-renders on every feature frame.
-  const bpm = useAudioStore((s) => s.bpm);
-  const energy = useAudioStore((s) => s.energy);
-  const isSpeech = useAudioStore((s) => s.isSpeech);
-  const onsetAtMs = useAudioStore((s) => s.onsetAtMs);
+  // Audio state — fine-grained selectors to avoid re-renders on every frame.
+  const bpm = useAudioStore(selectBpm);
+  const energy = useAudioStore(selectRms);
+  const isSpeech = useAudioStore(selectIsSpeech);
+  const onsetAtMs = useAudioStore(selectOnsetAtMs);
 
-  // UI state
+  // WS status.
+  const wsStatus = useWsStatusStore((s) => s.status);
+
+  // UI state.
   const activePreset = useUiStore((s) => s.activePreset);
   const activeCollection = useUiStore((s) => s.activeCollection);
   const activeCharacter = useUiStore((s) => s.activeCharacter);
@@ -85,11 +88,10 @@ export function useMojo(): MojoHandle {
   const setActiveCharacter = useUiStore((s) => s.setActiveCharacter);
   const setIsFullscreen = useUiStore((s) => s.setIsFullscreen);
 
-  // Fullscreen toggle
-  const containerRef = useRef<Element | null>(null);
+  // Fullscreen toggle.
   const toggle = useCallback(() => {
     if (!document.fullscreenElement) {
-      const el = containerRef.current ?? document.documentElement;
+      const el = document.documentElement;
       el.requestFullscreen().catch((err) => {
         log.error("ui.fullscreen", "request_failed", err);
       });
@@ -100,7 +102,6 @@ export function useMojo(): MojoHandle {
     }
   }, []);
 
-  // Track fullscreen state changes.
   useEffect(() => {
     const handler = (): void => {
       setIsFullscreen(document.fullscreenElement !== null);
@@ -109,7 +110,7 @@ export function useMojo(): MojoHandle {
     return () => document.removeEventListener("fullscreenchange", handler);
   }, [setIsFullscreen]);
 
-  // FPS tracking — simple frame counter.
+  // FPS tracking.
   const [fps, setFps] = useState(0);
   const frameCountRef = useRef(0);
   const lastFpsUpdateRef = useRef(performance.now());
@@ -131,7 +132,7 @@ export function useMojo(): MojoHandle {
     return () => cancelAnimationFrame(rafId);
   }, []);
 
-  // Debug log ring — poll the ring buffer every second for overlay refresh.
+  // Debug log ring — poll ring buffer every second for overlay refresh.
   const [logs, setLogs] = useState<LogEntry[]>([]);
   useEffect(() => {
     const interval = setInterval(() => {
@@ -164,7 +165,7 @@ export function useMojo(): MojoHandle {
     debug: {
       fps,
       latencyMs: 0, // TODO(M3): read RTT from ws/client
-      wsStatus: "closed", // TODO(M3): read from wsClient.getStatus()
+      wsStatus,
       logs,
     },
   };

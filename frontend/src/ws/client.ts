@@ -1,80 +1,130 @@
 /**
  * Reconnecting WebSocket client.
- * Connects to ws://localhost:{config.app.server.backend_port}/ws/events.
+ * Connects to ws://localhost:{backend_port}/ws/audio.
  * Binary frames encoded/decoded with msgpackr.
  *
  * Usage:
- *   const ws = createWsClient(config.app.server.backend_port);
- *   ws.onEvent(handler);
- *   ws.send({ type: 'client_hello', version: '0.1.0' });
+ *   const ws = createWsClient(backendPort, sampleRate);
+ *   ws.connect();
+ *   ws.send({ type: "audio_frame", payload: { ... } });
+ *   const unsub = ws.on("beat", handler);
  */
 import { Packr, Unpackr } from "msgpackr";
+import { create } from "zustand";
 import { log } from "@/debug/logger";
 import {
   InboundMessageSchema,
-  type InboundMessage,
   type OutboundMessage,
 } from "@/ws/schema";
+
+// ---------------------------------------------------------------------------
+// WS status store (Zustand)
+// ---------------------------------------------------------------------------
+
+export type WsStatus = "connecting" | "open" | "closed" | "reconnecting";
+
+interface WsStatusStore {
+  status: WsStatus;
+  setStatus: (s: WsStatus) => void;
+}
+
+export const useWsStatusStore = create<WsStatusStore>()((set) => ({
+  status: "closed",
+  setStatus: (status) => set({ status }),
+}));
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
-export type WsStatus = "connecting" | "open" | "closed";
-type EventHandler = (msg: InboundMessage) => void;
+type MessageHandler = (payload: unknown) => void;
 
 export interface WsClient {
+  /** Initiate the connection (called automatically on createWsClient). */
+  connect: () => void;
+  /** Send an outbound message. Drops if not open. */
   send: (msg: OutboundMessage) => void;
-  onEvent: (handler: EventHandler) => () => void;
+  /** Subscribe to an inbound message type. Returns unsubscribe function. */
+  on: (type: string, handler: MessageHandler) => () => void;
+  /** Current connection status. */
   getStatus: () => WsStatus;
+  /** Tear down permanently — stop reconnecting. */
   dispose: () => void;
 }
 
 // ---------------------------------------------------------------------------
-// Constants (not configurable — structural to WS, not application-tunable)
+// Constants (structural to WS reconnect, not application-tunable)
 // ---------------------------------------------------------------------------
 
-const RECONNECT_DELAY_MS = 1500;
-const MAX_RECONNECT_DELAY_MS = 30_000;
-const BACKOFF_MULTIPLIER = 1.5;
+const INITIAL_BACKOFF_MS = 1000;
+const MAX_BACKOFF_MS = 30_000;
+const BACKOFF_MULTIPLIER = 2;
 
 // ---------------------------------------------------------------------------
-// Implementation
+// Factory
 // ---------------------------------------------------------------------------
 
-export function createWsClient(backendPort: number): WsClient {
+export function createWsClient(
+  backendPort: number,
+  sampleRate: number,
+  clientVersion = "1.0.0"
+): WsClient {
   const packr = new Packr({ structuredClone: false });
   const unpackr = new Unpackr({ largeBigIntToFloat: true });
 
   let socket: WebSocket | null = null;
-  let status: WsStatus = "closed";
   let disposed = false;
-  let reconnectDelay = RECONNECT_DELAY_MS;
+  let backoffMs = INITIAL_BACKOFF_MS;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let welcomed = false;
 
-  const handlers = new Set<EventHandler>();
+  const handlers = new Map<string, Set<MessageHandler>>();
 
-  function url(): string {
-    return `ws://localhost:${backendPort}/ws/events`;
+  function wsUrl(): string {
+    return `ws://localhost:${backendPort}/ws/audio`;
   }
 
   function setStatus(s: WsStatus): void {
-    status = s;
+    useWsStatusStore.getState().setStatus(s);
+  }
+
+  function getStatus(): WsStatus {
+    return useWsStatusStore.getState().status;
+  }
+
+  function sendHello(): void {
+    if (socket === null || socket.readyState !== WebSocket.OPEN) return;
+    const helloMsg: OutboundMessage = {
+      type: "hello",
+      payload: { client_version: clientVersion, sample_rate: sampleRate },
+    };
+    const encoded = packr.pack(helloMsg);
+    socket.send(encoded);
+    log.debug("ws.client", "hello_sent", { clientVersion, sampleRate });
+  }
+
+  function dispatch(type: string, payload: unknown): void {
+    const set = handlers.get(type);
+    if (set !== undefined) {
+      for (const h of set) h(payload);
+    }
   }
 
   function connect(): void {
     if (disposed) return;
+    welcomed = false;
     setStatus("connecting");
-    log.debug("ws.client", "connecting", { url: url() });
+    log.debug("ws.client", "connecting", { url: wsUrl() });
 
-    const ws = new WebSocket(url());
+    const ws = new WebSocket(wsUrl());
     ws.binaryType = "arraybuffer";
     socket = ws;
 
     ws.onopen = () => {
       log.info("ws.client", "connected", { backendPort });
-      setStatus("open");
-      reconnectDelay = RECONNECT_DELAY_MS;
+      backoffMs = INITIAL_BACKOFF_MS;
+      sendHello();
+      // Status becomes "open" after welcome is received.
     };
 
     ws.onmessage = (ev: MessageEvent<ArrayBuffer>) => {
@@ -85,6 +135,7 @@ export function createWsClient(backendPort: number): WsClient {
         log.error("ws.client", "decode_error", err);
         return;
       }
+
       const result = InboundMessageSchema.safeParse(parsed);
       if (!result.success) {
         log.warn("ws.client", "unknown_message", {
@@ -92,37 +143,52 @@ export function createWsClient(backendPort: number): WsClient {
         });
         return;
       }
-      for (const h of handlers) h(result.data);
+
+      const msg = result.data;
+
+      if (msg.type === "welcome" && !welcomed) {
+        welcomed = true;
+        setStatus("open");
+        log.info("ws.client", "welcomed", { payload: msg.payload });
+      }
+
+      dispatch(msg.type, msg.payload);
     };
 
     ws.onclose = (ev) => {
       log.warn("ws.client", "closed", { code: ev.code, reason: ev.reason });
-      setStatus("closed");
       socket = null;
-      scheduleReconnect();
+      welcomed = false;
+      if (!disposed) {
+        setStatus("reconnecting");
+        scheduleReconnect();
+      } else {
+        setStatus("closed");
+      }
     };
 
     ws.onerror = () => {
-      // onclose fires right after onerror — log here, reconnect in onclose.
       log.warn("ws.client", "socket_error");
+      // onclose fires right after — reconnect happens there.
     };
   }
 
   function scheduleReconnect(): void {
-    if (disposed) return;
-    if (reconnectTimer !== null) return;
+    if (disposed || reconnectTimer !== null) return;
     reconnectTimer = setTimeout(() => {
       reconnectTimer = null;
-      reconnectDelay = Math.min(
-        reconnectDelay * BACKOFF_MULTIPLIER,
-        MAX_RECONNECT_DELAY_MS
-      );
+      backoffMs = Math.min(backoffMs * BACKOFF_MULTIPLIER, MAX_BACKOFF_MS);
       connect();
-    }, reconnectDelay);
+    }, backoffMs);
+    log.debug("ws.client", "reconnect_scheduled", { backoffMs });
   }
 
   function send(msg: OutboundMessage): void {
-    if (socket === null || socket.readyState !== WebSocket.OPEN) {
+    if (
+      socket === null ||
+      socket.readyState !== WebSocket.OPEN ||
+      !welcomed
+    ) {
       log.warn("ws.client", "send_dropped_not_open", { type: msg.type });
       return;
     }
@@ -130,13 +196,10 @@ export function createWsClient(backendPort: number): WsClient {
     socket.send(encoded);
   }
 
-  function onEvent(handler: EventHandler): () => void {
-    handlers.add(handler);
-    return () => handlers.delete(handler);
-  }
-
-  function getStatus(): WsStatus {
-    return status;
+  function on(type: string, handler: MessageHandler): () => void {
+    if (!handlers.has(type)) handlers.set(type, new Set());
+    handlers.get(type)!.add(handler);
+    return () => handlers.get(type)?.delete(handler);
   }
 
   function dispose(): void {
@@ -148,11 +211,12 @@ export function createWsClient(backendPort: number): WsClient {
     socket?.close();
     socket = null;
     handlers.clear();
+    setStatus("closed");
     log.info("ws.client", "disposed");
   }
 
-  // Initial connection.
+  // Auto-connect on creation.
   connect();
 
-  return { send, onEvent, getStatus, dispose };
+  return { connect, send, on, getStatus, dispose };
 }

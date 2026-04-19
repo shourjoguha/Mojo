@@ -113,18 +113,35 @@ class ModelEntryConfig(BaseModel):
     backend: str = "cpu"
     weight_path: str = ""
     hf_repo: str = ""
+    url: str = ""  # direct download URL (alternative to hf_repo)
 
 
 class ModelsGlobalConfig(BaseModel):
-    """Top-level settings under [models] in models.toml."""
+    """
+    The [[models.registry]] section lives under the 'models' key in models.toml.
 
-    cache_dir: str = "~/.mojo/models"
-    backend_preference: list[str] = Field(default_factory=lambda: ["mps", "cpu"])
+    TOML structure:
+        backend_preference = [...]   # top-level
+        weights_cache_dir  = "..."   # top-level
+        [[models.registry]]          # produces raw["models"]["registry"] = [...]
+            name = ...
+    """
+
+    registry: list[ModelEntryConfig] = Field(default_factory=list)
 
 
 class ModelsConfig(BaseModel):
+    """
+    Maps to the full models.toml file.
+
+    Top-level keys: backend_preference, weights_cache_dir.
+    Nested under 'models': registry list.
+    """
+
+    weights_cache_dir: str = "~/.mojo/models"
+    backend_preference: list[str] = Field(default_factory=lambda: ["mps", "cpu"])
     models: ModelsGlobalConfig = Field(default_factory=ModelsGlobalConfig)
-    # Individual model entries are stored by key; unknown keys allowed.
+
     model_config = {"extra": "allow"}
 
 
@@ -136,14 +153,14 @@ class ModelsConfig(BaseModel):
 class Config(BaseModel):
     app: AppConfig
     audio: AudioConfig
-    models: ModelsConfig
+    models: ModelsConfig  # keyed fields from models.toml
 
 
 # ---------------------------------------------------------------------------
 # Loader
 # ---------------------------------------------------------------------------
 
-_REPO_ROOT = Path(__file__).resolve().parents[4]  # backend/src/mojo → Mojo/
+_REPO_ROOT = Path(__file__).resolve().parents[3]  # backend/src/mojo/config.py → parents[3] = Mojo/
 
 
 def _resolve_config_dir(config_dir: Path | None) -> Path:

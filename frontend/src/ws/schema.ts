@@ -2,88 +2,123 @@
  * WebSocket message schemas — mirrors shared/schema/messages.md.
  * Zod validates every inbound message; TypeScript types are derived automatically.
  *
- * Message envelope: msgpack-encoded binary frame.
- * All timestamps are Unix milliseconds (number, not bigint).
+ * Transport: binary msgpack. Envelope: { type: string, payload: object }.
+ * All timestamps are Unix milliseconds (number).
  */
 import { z } from "zod";
 
 // ---------------------------------------------------------------------------
-// Upstream messages: Browser → Backend
+// Envelope
 // ---------------------------------------------------------------------------
 
-export const AudioChunkMessageSchema = z.object({
-  type: z.literal("audio_chunk"),
-  /** Opus-encoded PCM, 100ms window, 48kHz mono. */
-  data: z.instanceof(Uint8Array),
-  /** Client-side Unix-ms when the chunk was captured. */
-  capturedAtMs: z.number(),
+export const EnvelopeSchema = z.object({
+  type: z.string(),
+  payload: z.record(z.unknown()),
 });
 
-export const ClientHelloSchema = z.object({
-  type: z.literal("client_hello"),
-  /** Semver string, e.g. "0.1.0". Used by backend to negotiate protocol. */
-  version: z.string(),
+export type Envelope = z.infer<typeof EnvelopeSchema>;
+
+// ---------------------------------------------------------------------------
+// Client → Server payloads
+// ---------------------------------------------------------------------------
+
+export const HelloPayloadSchema = z.object({
+  client_version: z.string(),
+  sample_rate: z.number().int().positive(),
 });
 
+export const AudioFramePayloadSchema = z.object({
+  ts_unix_ms: z.number().int(),
+  opus_bytes: z.instanceof(Uint8Array),
+  is_speech: z.boolean(),
+  /** "opus" (WebCodecs path) or "pcm16" (24kHz raw int16 fallback). */
+  encoding: z.enum(["opus", "pcm16"]).optional(),
+});
+
+export const HelloMessageSchema = z.object({
+  type: z.literal("hello"),
+  payload: HelloPayloadSchema,
+});
+
+export const AudioFrameMessageSchema = z.object({
+  type: z.literal("audio_frame"),
+  payload: AudioFramePayloadSchema,
+});
+
+export const OutboundMessageSchema = z.discriminatedUnion("type", [
+  HelloMessageSchema,
+  AudioFrameMessageSchema,
+]);
+
 // ---------------------------------------------------------------------------
-// Downstream messages: Backend → Browser
+// Server → Client payloads
 // ---------------------------------------------------------------------------
 
-/**
- * Beat event — emitted by BeatNet after processing each non-speech Opus chunk.
- * `nextBeatTUnixMs` is in the future; frontend schedules dancer keyframes on it.
- */
-export const BeatEventSchema = z.object({
-  type: z.literal("beat_event"),
+export const WelcomePayloadSchema = z.object({
+  server_version: z.string(),
+  enabled_models: z.array(z.string()),
+});
+
+export const BeatPayloadSchema = z.object({
+  at_unix_ms: z.number(),
   bpm: z.number().positive(),
-  /** Absolute Unix-ms of the *next* predicted beat. */
-  nextBeatTUnixMs: z.number(),
-  /** BeatNet confidence 0..1. */
   confidence: z.number().min(0).max(1),
 });
 
-/**
- * Health / status message — sent once on connection + on model state change.
- */
-export const BackendStatusSchema = z.object({
-  type: z.literal("backend_status"),
-  beatnet: z.enum(["loading", "ready", "error", "disabled"]),
-  demucs: z.enum(["loading", "ready", "error", "disabled"]),
-  uptime_s: z.number().nonnegative(),
+export const ModelStatusPayloadSchema = z.object({
+  name: z.string(),
+  state: z.enum(["loading", "ready", "error"]),
+  detail: z.string().optional(),
 });
 
-/**
- * Error message — backend sends when it encounters a recoverable error.
- */
-export const BackendErrorSchema = z.object({
-  type: z.literal("backend_error"),
+export const ServerErrorPayloadSchema = z.object({
   code: z.string(),
-  detail: z.string(),
+  message: z.string(),
 });
 
-// ---------------------------------------------------------------------------
-// Discriminated union for inbound (downstream) messages
-// ---------------------------------------------------------------------------
+export const WelcomeMessageSchema = z.object({
+  type: z.literal("welcome"),
+  payload: WelcomePayloadSchema,
+});
+
+export const BeatMessageSchema = z.object({
+  type: z.literal("beat"),
+  payload: BeatPayloadSchema,
+});
+
+export const ModelStatusMessageSchema = z.object({
+  type: z.literal("model_status"),
+  payload: ModelStatusPayloadSchema,
+});
+
+export const ServerErrorMessageSchema = z.object({
+  type: z.literal("error"),
+  payload: ServerErrorPayloadSchema,
+});
 
 export const InboundMessageSchema = z.discriminatedUnion("type", [
-  BeatEventSchema,
-  BackendStatusSchema,
-  BackendErrorSchema,
-]);
-
-export const OutboundMessageSchema = z.discriminatedUnion("type", [
-  AudioChunkMessageSchema,
-  ClientHelloSchema,
+  WelcomeMessageSchema,
+  BeatMessageSchema,
+  ModelStatusMessageSchema,
+  ServerErrorMessageSchema,
 ]);
 
 // ---------------------------------------------------------------------------
 // TypeScript types
 // ---------------------------------------------------------------------------
 
-export type AudioChunkMessage = z.infer<typeof AudioChunkMessageSchema>;
-export type ClientHello = z.infer<typeof ClientHelloSchema>;
-export type BeatEvent = z.infer<typeof BeatEventSchema>;
-export type BackendStatus = z.infer<typeof BackendStatusSchema>;
-export type BackendError = z.infer<typeof BackendErrorSchema>;
-export type InboundMessage = z.infer<typeof InboundMessageSchema>;
+export type HelloPayload = z.infer<typeof HelloPayloadSchema>;
+export type AudioFramePayload = z.infer<typeof AudioFramePayloadSchema>;
+export type HelloMessage = z.infer<typeof HelloMessageSchema>;
+export type AudioFrameMessage = z.infer<typeof AudioFrameMessageSchema>;
 export type OutboundMessage = z.infer<typeof OutboundMessageSchema>;
+
+export type WelcomePayload = z.infer<typeof WelcomePayloadSchema>;
+export type BeatPayload = z.infer<typeof BeatPayloadSchema>;
+export type ModelStatusPayload = z.infer<typeof ModelStatusPayloadSchema>;
+export type ServerErrorPayload = z.infer<typeof ServerErrorPayloadSchema>;
+export type WelcomeMessage = z.infer<typeof WelcomeMessageSchema>;
+export type BeatMessage = z.infer<typeof BeatMessageSchema>;
+export type ModelStatusMessage = z.infer<typeof ModelStatusMessageSchema>;
+export type ServerErrorMessage = z.infer<typeof ServerErrorMessageSchema>;
+export type InboundMessage = z.infer<typeof InboundMessageSchema>;

@@ -16,12 +16,22 @@ dependencies = [
     "numpy>=1.26,<2.1",
     "torch>=2.3,<3.0",
     "msgpack>=1.0,<2.0",
-    "pyogg>=0.6.14a1",
-    # BeatNet — published to PyPI under this name; pins to the last stable release
-    "BeatNet>=1.0.9,<2.0",
-    # madmom is BeatNet's DSP core; pin to the last wheel-published release
-    "madmom>=0.16.1",
+    # Opus decode: opuslib wraps libopus C library (must have libopus installed: brew install opus)
+    "opuslib>=3.0.1",
+    # Resampling for BeatNet (48kHz → 22050 Hz via polyphase filter)
+    "scipy>=1.13,<2.0",
+    # BeatNet — published to PyPI under this name; pins to the last stable release.
+    # Deferred to a post-v1 install step because BeatNet pulls madmom, which in turn
+    # requires libsndfile + Cython at build time. Run `make beatnet-install` (or
+    # `uv pip install --no-build-isolation 'BeatNet>=1.0.9' 'madmom>=0.16.1' Cython`)
+    # after `brew install libsndfile`. The registry gracefully marks BeatNet as
+    # "error" if the import fails, so the backend still starts without it.
+    # "BeatNet>=1.0.9,<2.0",
+    # "madmom>=0.16.1",
 ]
+
+[tool.uv.extra-build-dependencies]
+madmom = ["Cython", "numpy"]
 
 [project.optional-dependencies]
 dev = [
@@ -79,7 +89,7 @@ no_implicit_reexport = true
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-module = ["madmom.*", "BeatNet.*", "pyogg.*"]
+module = ["madmom.*", "BeatNet.*", "opuslib.*", "scipy.*"]
 ignore_missing_imports = true
 
 # ---------------------------------------------------------------------------
